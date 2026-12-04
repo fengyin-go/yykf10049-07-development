@@ -2,9 +2,55 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import * as flow from '@/domain/reseal-flow'
+import { FIELDS as BAG_FIELDS } from '@/domain/bag'
+import { FIELDS as PHOTO_FIELDS } from '@/domain/photo'
+import { FIELDS as RESEAL_FIELDS } from '@/domain/reseal'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
+
+// 复封流程建新记录时需要的字段清单，直接复用各领域模块的 FIELDS，避免两处维护漂移。
+const FLOW_FIELDS = {
+  bag: BAG_FIELDS,
+  photo: PHOTO_FIELDS,
+  reseal: RESEAL_FIELDS,
+}
+
+function flowContext(): flow.FlowContext {
+  return {
+    rows: (module: string) => listRows(module),
+    save: (module: string, rows: EntryRow[]) => saveRows(module, rows),
+    now: () => new Date().toISOString().slice(0, 10),
+  }
+}
+
+// 返回 null 表示该动作不属于复封专用流程，继续走通用状态流转。
+function runResealAction(key: string, id: number, action: string, row: EntryRow): ActionResult | null {
+  switch (action) {
+    case '办理复封':
+      return flow.startReseal(flowContext(), id, FLOW_FIELDS)
+    case '办理出库':
+      return flow.processOutbound(flowContext(), id)
+    case '封签确认':
+      return flow.confirmSealPhoto(flowContext(), id)
+    case '判定合格':
+      return flow.markPhotoQualified(flowContext(), id)
+    case '提交转交':
+      return flow.submitTransfer(flowContext(), id)
+    case '继续转交':
+      return flow.continueTransfer(flowContext(), id)
+    case '重投申请':
+      return flow.resubmitReseal(flowContext(), id)
+    case '结清凭据':
+      return flow.settleCredential(flowContext(), id)
+    default: {
+      // 通用动作在复封链条上的护栏，防止绕过专用流程。
+      const blocked = flow.genericActionGuard(key, row, action)
+      return blocked ?? null
+    }
+  }
+}
 
 export function moduleMeta(key: string): ModuleMeta {
   const meta = MODULE_BY_KEY.get(key)
@@ -59,6 +105,13 @@ export function runAction(key: string, id: number, action: string): ActionResult
   if (index < 0) {
     return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
   }
+
+  // 复封专用动作与复封护栏优先；返回非 null 即流程已接管，不再走通用状态机。
+  const flowResult = runResealAction(key, id, action, rows[index])
+  if (flowResult) {
+    return flowResult
+  }
+
   const hold = meta.hold
   if (hold && action === hold.action) {
     const link = rows[index][hold.match_field]

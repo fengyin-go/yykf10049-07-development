@@ -18,6 +18,8 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
+  // 复封凭据等模块的「正式结清态」不叫「已确认」，在这里单独声明，工作台按它统计。
+  doneStatus?: string
   metrics: string[]
 }
 

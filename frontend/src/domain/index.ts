@@ -18,6 +18,7 @@ import * as borehole from './borehole'
 import * as water_sample from './water_sample'
 import * as gas from './gas'
 import * as geo_desc from './geo_desc'
+import * as reseal from './reseal'
 
 const DOMAINS = {
   location,
@@ -40,6 +41,7 @@ const DOMAINS = {
   water_sample,
   gas,
   geo_desc,
+  reseal,
 }
 
 export function domainFor(key: string) {

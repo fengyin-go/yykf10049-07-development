@@ -92,6 +92,9 @@ desktop.ini
 *.pid
 *.seed
 
+# ===== 仓外测试打包产物（保留 *.test.ts 源文件）=====
+/reseal-tests/*.mjs
+
 # BEGIN LOCAL BUILD EXCLUSIONS
 **/.git/**
 **/.hg/**
